@@ -1,4 +1,4 @@
-from .camera import validate_camera
+from .camera import check_scene_slots, validate_camera, validate_scene
 from .common import FPS
 
 
@@ -13,10 +13,10 @@ def build_pictures(shots, join_camera=False):
         try:
             cut = shot['cut']
             key = None
-            if join_camera and 'camera' in cut and 'shots' not in cut:
+            if join_camera and ('camera' in cut or 'scene' in cut) and 'shots' not in cut:
                 # 允许同一构图下切换表情，换素材、位置或图层顺序则重新起镜。
                 layout = [{k: v for k, v in layer.items() if k != 'frames'} for layer in cut['layers']]
-                key = (cut['camera'], layout, cut.get('black', False))
+                key = (cut.get('camera'), cut.get('scene'), layout, cut.get('black', False))
             if key is None or key != previous or shot['at'] != shot['start']:
                 _finish_run(pictures, run_start)
                 run_start = len(pictures) if key is not None else None
@@ -34,17 +34,29 @@ def _finish_run(pictures, first):
             picture.update(camera_start=pictures[first]['start'], camera_end=pictures[-1]['end'])
 
 
+def _framing(item):
+    if 'scene' in item:
+        if 'camera' in item or 'zoom' in item:
+            raise ValueError('scene 与 camera、zoom 互斥')
+        return {'scene': validate_scene(item['scene'])}
+    if 'camera' in item:
+        return {'camera': validate_camera(item['camera'])}
+    return {}
+
+
 def _split(shot):
     cut = shot['cut']
-    camera = validate_camera(cut['camera']) if 'camera' in cut else None
+    framing = _framing(cut)
     start, end = shot['start'], shot['end']
     parts = cut.get('shots')
     if 'shots' not in cut:
-        if camera is None:
+        if not framing:
             yield shot
         else:
-            visual = {k: v for k, v in cut.items() if k != 'camera'}
-            yield dict(shot, cut=visual, camera=camera)
+            if 'scene' in framing:
+                check_scene_slots(framing['scene'], cut['layers'])
+            visual = {k: v for k, v in cut.items() if k not in framing}
+            yield dict(shot, cut=visual, **framing)
         return
     if not isinstance(parts, list) or not parts:
         raise ValueError('shots 必须是非空数组')
@@ -78,8 +90,7 @@ def _split(shot):
                       layers=part['layers'], black=part['black'])
         if 'zoom' in cut:
             visual['zoom'] = cut['zoom']
-        picture = dict(start=left, at=at, end=right, cut=visual)
-        local = validate_camera(part['camera']) if 'camera' in part else camera
-        if local is not None:
-            picture['camera'] = local
-        yield picture
+        local = _framing(part) or framing
+        if 'scene' in local:
+            check_scene_slots(local['scene'], visual['layers'])
+        yield dict(start=left, at=at, end=right, cut=visual, **local)

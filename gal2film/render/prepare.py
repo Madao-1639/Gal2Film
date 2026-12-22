@@ -24,7 +24,8 @@ def _picture_info(picture):
                 start=picture['start'], at=picture['at'], end=picture['end'],
                 camera_start=picture.get('camera_start', picture['start']),
                 camera_end=picture.get('camera_end', picture['end']),
-                camera=picture.get('camera'), zoom=None if 'camera' in picture else cut.get('zoom', [1, 1]),
+                camera=picture.get('camera'), scene=picture.get('scene'),
+                zoom=None if 'camera' in picture or 'scene' in picture else cut.get('zoom', [1, 1]),
                 black=cut.get('black', False), layers=cut['layers'])
 
 
@@ -36,7 +37,7 @@ def analyze(project: Project, assets: 'AssetSource') -> dict:
             # 混音窗口可长于非循环素材，不能把窗口末尾当作语音或 SE 的自然结束点。
             seconds = probe(track['file'])
             frames = round(track['length'] * FPS)
-            if track['kind'] != 'music':
+            if track['kind'] not in ('music', 'ambience'):
                 frames = min(frames, math.ceil(seconds * FPS))
             track.update(asset_seconds=seconds, end=track['start'] + frames)
 

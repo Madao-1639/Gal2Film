@@ -1,12 +1,14 @@
 """将 JSON 导演配方编译为独立镜头表。"""
 from copy import deepcopy
 
-from ..film.camera import validate_camera
+from ..film.camera import check_scene_slots, validate_camera, validate_scene
 from ..film.common import FPS, number
 from ..film.monologue import is_monologue
 from ..film.project import Project
+from ..film.sound import validate_sound
 
-_COMMON = {'camera', 'pause', 'dissolve', 'music_fade', 'duration', 'zoom', 'voice_offset', 'subtitle_offset'}
+_FRAMING = {'camera', 'scene', 'zoom'}
+_COMMON = _FRAMING | {'pause', 'dissolve', 'music_fade', 'duration', 'voice_offset', 'subtitle_offset'}
 _EDIT = _COMMON | {'shots', 'row', 'text', 'visual_row', 'sounds', 'music'}
 
 
@@ -53,19 +55,30 @@ def _sounds(events):
             _numeric(event['offset'], -600)
 
 
-def _camera(value, cameras):
+def _resolve(value, cameras):
     if isinstance(value, str):
         if value not in cameras:
             raise ValueError(f'未知 camera：{value!r}')
         return cameras[value]
-    return validate_camera(value)
+    return value
+
+
+def _framing(values, cameras):
+    if len(_FRAMING.intersection(values)) > 1:
+        raise ValueError('camera、scene 与 zoom 互斥')
+    if 'camera' in values:
+        return {'camera': validate_camera(_resolve(values['camera'], cameras))}
+    if 'scene' in values:
+        scene = dict(_object(values['scene'], {'camera', 'focus', 'layers'}, 'scene'))
+        scene['camera'] = _resolve(scene.get('camera'), cameras)
+        return {'scene': validate_scene(scene)}
+    return {}
 
 
 def _apply(cut, values):
-    if 'camera' in values:
-        cut.pop('zoom', None)
-    elif 'zoom' in values:
-        cut.pop('camera', None)
+    if _FRAMING.intersection(values):
+        for field in _FRAMING:
+            cut.pop(field, None)
     cut.update(deepcopy(values))
 
 
@@ -75,7 +88,7 @@ def _shots(items, cut, source, cameras):
     result = []
     for i, item in enumerate(items):
         path = f'shots[{i}]'
-        _object(item, {'at', 'visual_row', 'slots', 'camera', 'dissolve'}, path)
+        _object(item, {'at', 'visual_row', 'slots', 'camera', 'scene', 'dissolve'}, path)
         at = item.get('at')
         _numeric(at, 0, 1)
         if at == 1 or (not i and at != 0) or (i and at <= result[-1]['at']):
@@ -94,8 +107,7 @@ def _shots(items, cut, source, cameras):
                 raise ValueError(f'{path}.slots 未知或重复槽')
             layers = [layer for layer in layers if layer.get('slot') in wanted]
         shot = {'at': at, 'visual_row': row, 'layers': deepcopy(layers), 'black': bool(visual.get('black'))}
-        if 'camera' in item:
-            shot['camera'] = deepcopy(_camera(item['camera'], cameras))
+        shot.update(deepcopy(_framing(item, cameras)))
         if 'dissolve' in item:
             if not i:
                 raise ValueError('shots 首段不能指定 dissolve')
@@ -108,8 +120,7 @@ def _shots(items, cut, source, cameras):
 def _validate(values, source, cameras, *, edit=False):
     _object(values, _EDIT if edit else _COMMON, 'edits' if edit else 'set')
     values = dict(values)
-    if 'camera' in values and 'zoom' in values:
-        raise ValueError('camera 与 zoom 互斥')
+    values.update(_framing(values, cameras))
     for key, value in values.items():
         if key in ('row', 'visual_row'):
             if _row(value) not in source:
@@ -119,10 +130,8 @@ def _validate(values, source, cameras, *, edit=False):
                 raise ValueError(f'{key} 必须是字符串')
         elif key == 'sounds':
             _sounds(value)
-        elif key == 'camera':
-            values[key] = _camera(value, cameras)
-        elif key == 'shots':
-            continue  # 在行级画面替换后编译
+        elif key in ('camera', 'scene', 'shots'):
+            continue
         elif key == 'zoom':
             if len(_array(value, key)) != 2:
                 raise ValueError('zoom 需要起止两个值')
@@ -139,7 +148,7 @@ def direct(project: Project, recipe: dict) -> Project:
     """按原行号选片，依次应用规则和逐行覆盖；所有引用均指向原表。"""
     if not isinstance(project, dict) or 'director_version' in project:
         raise ValueError('无效镜头表或已编译导演配方')
-    _object(recipe, {'version', 'order', 'gain', 'rules', 'edits', 'cameras', 'join_camera'}, 'recipe')
+    _object(recipe, {'version', 'order', 'gain', 'rules', 'edits', 'cameras', 'join_camera', 'sound'}, 'recipe')
     if type(recipe.get('version')) is not int or recipe['version'] != 1:
         raise ValueError('version 必须是整数 1')
     cameras = recipe.get('cameras', {})
@@ -148,7 +157,8 @@ def direct(project: Project, recipe: dict) -> Project:
     for name, camera in cameras.items():
         if not isinstance(name, str) or not name.strip():
             raise ValueError('cameras 名称必须是非空字符串')
-        validate_camera(camera)
+        # 命名机位可在两个空间复用，画布范围在引用处校验。
+        validate_camera(camera, scene=True)
     source = {}
     for cut in _array(project.get('cuts'), 'cuts'):
         if not isinstance(cut, dict):
@@ -168,6 +178,9 @@ def direct(project: Project, recipe: dict) -> Project:
 
     result = deepcopy({k: v for k, v in project.items() if k != 'cuts'})
     result['director_version'] = 1
+    if 'sound' in recipe:
+        validate_sound(recipe['sound'])
+        result['sound'] = deepcopy(recipe['sound'])
     if 'join_camera' in recipe:
         if not isinstance(recipe['join_camera'], bool):
             raise ValueError('join_camera 必须是布尔值')
@@ -214,4 +227,12 @@ def direct(project: Project, recipe: dict) -> Project:
                 cut.pop('black', None)
         if shots is not None:
             cut['shots'] = _shots(shots, cut, source, cameras)
+    for cut in selected.values():
+        for part in cut.get('shots', [cut]):
+            scene = part.get('scene', cut.get('scene'))
+            if scene is not None and 'camera' not in part:
+                try:
+                    check_scene_slots(scene, part.get('layers', []))
+                except ValueError as exc:
+                    raise ValueError(f"行 {cut['row']}：{exc}") from exc
     return result

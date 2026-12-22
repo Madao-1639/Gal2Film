@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "join_camera": true,
+  "cameras": {
+    "approach": [
+      {"t": 0, "x": 0.5, "y": 0.5, "zoom": 1, "ease": "smooth"},
+      {"t": 1, "x": 0.5, "y": 0.48, "zoom": 1.085}
+    ]
+  },
+  "rules": [
+    {"match": "all", "set": {"scene": {"camera": "approach"}}}
+  ],
+  "sound": {
+    "ducking": {"gain": 0.65, "attack": 0.2, "hold": 0.3, "release": 0.6},
+    "crossfade": 0.75
+  }
+}

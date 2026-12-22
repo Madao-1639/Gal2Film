@@ -41,7 +41,7 @@ def render(project: "Project", assets: "AssetSource", output: Path, burn: bool =
         if not burn:
             srt_stage = stage('.srt')
             srt_stage.write_text(srt, encoding='utf-8')
-        args, graph = audio(tracks, project['gain'], seconds, extract)
+        args, graph = audio(tracks, project['gain'], seconds, extract, probe=probe)
         (work / 'audio.txt').write_text(graph, encoding='utf-8')
         mp4_stage = stage('.mp4')
         cmd = ['ffmpeg', '-v', 'error', '-nostdin', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',

@@ -4,6 +4,7 @@ from PIL import Image
 
 from ..film import SIZE, number
 from ..film.camera import camera_box, validate_camera
+from .scene import prepare_scene
 
 
 def compose(layers, image):
@@ -34,12 +35,17 @@ def frames(shots, assets, *, sample=None):
         cut = shot['cut']
         if not cut['layers'] and not cut.get('black'):
             raise ValueError(f"第 {cut['row']} 行没有图层。请补齐入场画面或显式指定 black=true")
-        still = compose(cut['layers'], image)
+        scene = shot.get('scene')
+        if scene:
+            render_scene = prepare_scene(scene, cut['layers'], image)
+        else:
+            still = compose(cut['layers'], image)
         lead = shot['at'] - shot['start']
         count = shot['end'] - shot['start']
-        camera = shot.get('camera')
+        camera = scene['camera'] if scene else shot.get('camera')
         if camera is not None:
-            validate_camera(camera)
+            if not scene:
+                validate_camera(camera)
             origin = shot.get('camera_start', shot['start'])
             span = max(1, shot.get('camera_end', shot['end']) - origin - 1)
             static = len(camera) == 1
@@ -50,14 +56,17 @@ def frames(shots, assets, *, sample=None):
         indices = range(count) if sample is None else sample(shot)
         for i in indices:
             if fixed is None:
-                if camera is not None:
-                    box = camera_box(camera, (shot['start'] + i - origin) / span)
+                if scene:
+                    current = render_scene((shot['start'] + i - origin) / span)
                 else:
-                    zoom = z0 + (z1 - z0) * i / max(1, count - 1)
-                    x, y = (dim * (1 - 1 / zoom) / 2 for dim in SIZE)
-                    box = (x, y, SIZE[0] - x, SIZE[1] - y)
-                current = still if box == (0, 0, *SIZE) else still.transform(
-                    SIZE, Image.Transform.EXTENT, box, Image.Resampling.BILINEAR)
+                    if camera is not None:
+                        box = camera_box(camera, (shot['start'] + i - origin) / span)
+                    else:
+                        zoom = z0 + (z1 - z0) * i / max(1, count - 1)
+                        x, y = (dim * (1 - 1 / zoom) / 2 for dim in SIZE)
+                        box = (x, y, SIZE[0] - x, SIZE[1] - y)
+                    current = still if box == (0, 0, *SIZE) else still.transform(
+                        SIZE, Image.Transform.EXTENT, box, Image.Resampling.BILINEAR)
                 if static:
                     fixed = current.tobytes()
             if i < lead:

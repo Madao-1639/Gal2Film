@@ -7,7 +7,7 @@
 ## 运行准备
 
 - Python 3.11+，第三方依赖见 [requirements.txt](../requirements.txt)。
-- `ffmpeg` 和 `ffprobe` 需在 `PATH` 中。视频编码需要 `libx264`，烧录字幕另需 `libass`。
+- `ffmpeg` 和 `ffprobe` 需在 `PATH` 中。视频编码需要 `libx264`，烧录字幕另需 `libass`，音量包络与对白压低配乐需要 `amultiply` 滤镜。
 
 在项目根目录执行示例，将 `<游戏目录>` 和 `<引擎>` 替换为实际路径和[兼容表](engines.md#兼容表)中的引擎标识。全局参数 `--game`、`--engine` 放在子命令之前。
 
@@ -61,14 +61,15 @@ python -m gal2film --game "<游戏目录>" render out/clip.json --skip-monologue
 
 ## 编译导演版并预览分镜
 
-从同一份还原版分别编译对白节奏配方和缓推运镜配方，不在导演版上叠加配方。`direct` 只读写 JSON，无需游戏目录或引擎参数，输出不得覆盖源表或配方。
+从同一份还原版分别编译不同配方，不在导演版上叠加配方。`direct` 只读写 JSON，无需游戏目录或引擎参数，输出不得覆盖源表或配方。
 
 ```sh
 python -m gal2film direct out/clip.json --recipe recipes/dialogue.json -o out/cut.json
 python -m gal2film direct out/clip.json --recipe recipes/slow-push.json -o out/push.json
+python -m gal2film direct out/clip.json --recipe recipes/scene-dialogue.json -o out/scene.json
 ```
 
-用 `analyze` 对照源表复查排程，再用 `storyboard` 检查构图、运镜和溶接。以下以缓推版为例，预览或渲染对白版时将文件名中的 `push` 换成 `cut`。
+`scene-dialogue.json` 结合[场景摄影机](editing.md#场景摄影机)和[声音设计](editing.md#声音设计)。用 `analyze` 对照源表复查排程，再用 `storyboard` 检查构图、运镜和溶接。以下以缓推版为例，其他版本将文件名中的 `push` 换成 `cut` 或 `scene`。
 
 ```sh
 python -m gal2film --game "<游戏目录>" analyze out/push.json

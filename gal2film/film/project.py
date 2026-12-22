@@ -15,6 +15,34 @@ class Sound(TypedDict):
     stop: NotRequired[float]
 
 
+class Level(TypedDict):
+    time: float
+    gain: float
+
+
+class Ducking(TypedDict, total=False):
+    gain: float
+    attack: float
+    hold: float
+    release: float
+
+
+class Ambience(TypedDict):
+    file: str
+    start: float
+    end: float
+    gain: NotRequired[float]
+    fade_in: NotRequired[float]
+    fade_out: NotRequired[float]
+
+
+class SoundDesign(TypedDict, total=False):
+    envelopes: dict[Literal['music', 'voice', 'se', 'ambience'], list[Level]]
+    ducking: Ducking
+    ambience: list[Ambience]
+    crossfade: float
+
+
 class Layer(TypedDict):
     file: str
     frames: list[int]
@@ -34,17 +62,38 @@ class CameraKeyframe(TypedDict):
     ease: NotRequired[Literal['linear', 'smooth', 'in', 'out']]
 
 
+class Plane(TypedDict, total=False):
+    x: float
+    y: float
+    scale: float
+    parallax: float
+
+
+class Focus(TypedDict):
+    slot: str
+    x: NotRequired[float]
+    y: NotRequired[float]
+
+
+class Scene(TypedDict):
+    camera: list[CameraKeyframe]
+    layers: NotRequired[dict[str, Plane]]
+    focus: NotRequired[Focus]
+
+
 class PictureShot(TypedDict):
     at: float
     visual_row: int
     layers: list[Layer]
     black: bool
     camera: NotRequired[list[CameraKeyframe]]
+    scene: NotRequired[Scene]
     dissolve: NotRequired[float]
 
 
 class Cut(TypedDict):
     camera: NotRequired[list[CameraKeyframe]]
+    scene: NotRequired[Scene]
     shots: NotRequired[list[PictureShot]]
     voice_offset: NotRequired[float]
     subtitle_offset: NotRequired[float]
@@ -69,6 +118,7 @@ class Cut(TypedDict):
 
 class Project(TypedDict):
     director_version: NotRequired[Literal[1]]
+    sound: NotRequired[SoundDesign]
     join_camera: NotRequired[bool]
     profile: str
     script: str

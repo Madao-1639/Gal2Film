@@ -3,6 +3,7 @@ import math
 from .common import FPS, number
 from .pictures import build_pictures
 from .project import Project
+from .sound import apply_sound
 
 
 def schedule(project: Project, probe):
@@ -62,13 +63,16 @@ def build_timeline(project: Project, probe) -> dict:
         if caption['at'] < previous:
             raise ValueError(f'行 {row} 字幕倒序或重叠')
         previous = caption['off']
-    tracks, diagnostics = _audio(events, frame)
+    tracks, diagnostics, voices = _audio(events, frame)
+    if directed and 'sound' in project:
+        apply_sound(project['sound'], tracks, voices, frame)
     pictures = build_pictures(shots, project.get('join_camera', False)) if directed else shots
     return dict(shots=shots, pictures=pictures, captions=captions, tracks=tracks, diagnostics=diagnostics)
 
 
 def _audio(events, frame):
     tracks, diagnostics = [], []
+    voices = []
     active = {}
 
     def stop(slot, fade, when):
@@ -83,7 +87,9 @@ def _audio(events, frame):
         if not 0 <= when < frame:
             raise ValueError(f'行 {row} {kind} 入点越界：{when}')
         if kind == 'voice':
-            if when + math.ceil(detail * FPS) > frame:
+            natural_end = when + math.ceil(detail * FPS)
+            voices.append((when, natural_end))
+            if natural_end > frame:
                 raise ValueError(f'行 {row} 语音在片尾截断')
             for voice in cut['voices']:
                 tracks.append(dict(kind=kind, file=voice, start=when, source=source))
@@ -116,4 +122,4 @@ def _audio(events, frame):
         if not track['length'] and track['kind'] == 'se':
             diagnostics.append(dict(code='se_zero_length', file=track['file'],
                                     frame=track['start'], **track['source']))
-    return [t for t in tracks if t['length'] > 0], diagnostics
+    return [t for t in tracks if t['length'] > 0], diagnostics, voices
