@@ -43,7 +43,36 @@ class SoundDesign(TypedDict, total=False):
     crossfade: float
 
 
+class LayerAnimation(TypedDict):
+    id: str
+    prop: Literal['pos', 'scale', 'opacity', 'rotation']
+    from_: NotRequired[object]
+    to: object
+    duration: float
+    delay: NotRequired[float]
+    ease: NotRequired[Literal['linear', 'in', 'out']]
+
+
+class Preroll(TypedDict):
+    extra_frames: NotRequired[int]
+    offsets: NotRequired[dict[str, int]]
+    starts: list[str]
+    chars: int
+    voices: list[str]
+    dissolve: float
+    pause: float
+
+
+class Quake(TypedDict):
+    id: NotRequired[str]
+    ax: float
+    ay: float
+    period: float
+    count: int
+
+
 class Layer(TypedDict):
+    movie_id: NotRequired[str]
     file: str
     frames: list[int]
     x: float
@@ -52,6 +81,11 @@ class Layer(TypedDict):
     opacity: float
     slot: NotRequired[str]
     position_source: NotRequired[str]
+    rotation: NotRequired[float]
+    anchor: NotRequired[Literal['topleft', 'center']]
+    filter: NotRequired[str]
+    blend: NotRequired[str]
+    animations: NotRequired[list[dict]]
 
 
 class CameraKeyframe(TypedDict):
@@ -67,6 +101,7 @@ class Plane(TypedDict, total=False):
     y: float
     scale: float
     parallax: float
+    filter: str
 
 
 class Focus(TypedDict):
@@ -82,6 +117,7 @@ class Scene(TypedDict):
 
 
 class PictureShot(TypedDict):
+    quake: NotRequired[Quake]
     at: float
     visual_row: int
     layers: list[Layer]
@@ -91,7 +127,23 @@ class PictureShot(TypedDict):
     dissolve: NotRequired[float]
 
 
+class AudioBoundary(TypedDict):
+    music: str
+    music_fade: float
+    sound_count: int
+
+
+class Intro(AudioBoundary):
+    layers: list[Layer]
+    dissolve: float
+    hold: float
+    quake: NotRequired[Quake]
+
+
 class Cut(TypedDict):
+    intro: NotRequired[list[Intro]]
+    landing: NotRequired[AudioBoundary]
+    hold: NotRequired[float]
     camera: NotRequired[list[CameraKeyframe]]
     scene: NotRequired[Scene]
     shots: NotRequired[list[PictureShot]]
@@ -114,9 +166,11 @@ class Cut(TypedDict):
     duration: NotRequired[float]
     zoom: NotRequired[list[float]]
     black: NotRequired[bool]
+    quake: NotRequired[Quake]
 
 
 class Project(TypedDict):
+    preroll: NotRequired[list[Preroll]]
     director_version: NotRequired[Literal[1]]
     sound: NotRequired[SoundDesign]
     join_camera: NotRequired[bool]

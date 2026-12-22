@@ -8,6 +8,23 @@ def decode_script(raw):
     return instructions(ws2.decode(raw))
 
 
+def layer_order(raw):
+    """解析 LAYER_ORDER.ws2 中的 0x3f 槽位表，返回从底到顶的小写槽名序列。"""
+    data = ws2.decode(raw)
+    if len(data) < 2 or data[0] != 0x3f:
+        raise ValueError('LAYER_ORDER.ws2 缺少 0x3f 槽位表')
+    count = data[1]
+    pos = 2
+    slots = []
+    for _ in range(count):
+        end = data.find(b'\0', pos)
+        if end < 0:
+            raise ValueError('LAYER_ORDER.ws2 槽名未结束')
+        slots.append(data[pos:end].decode('cp932', 'replace').lower())
+        pos = end + 1
+    return tuple(slots)
+
+
 # 本作 WS2：z 为 NUL 串，* 为 u8 计数的 u16 数组，其他字段按小端 struct 解读。
 # 单独保留 2e 前缀；39 的数组长度不限定为 1 或 4。分支不能线性展开。
 LAYOUT = {
@@ -18,9 +35,9 @@ LAYOUT = {
     0x33: 'zzBB', 0x34: 'zzBB', 0x35: 'zzBBB', 0x36: 'z30x', 0x37: 'z',
     0x39: 'zBB*', 0x3a: 'zBB', 0x3b: 'zz38x', 0x3c: 'z', 0x3d: 'H', 0x3e: '',
     0x41: 'zB', 0x42: 'zH', 0x43: 'z', 0x44: 'zzB', 0x45: 'zH4f',
-    0x46: 'zHB4f', 0x47: 'zz30x', 0x48: 'zz4xz', 0x49: 'zzz', 0x52: 'zz11xz',
+    0x46: 'zHB4f', 0x47: 'zzHBB5fHf', 0x48: 'zzHBBz', 0x49: 'zzz', 0x52: 'zz11xz',
     0x56: 'z67xzHzzf', 0x57: 'zH', 0x58: 'zz', 0x5b: 'zHB', 0x5c: 'z',
-    0x64: 'B', 0x65: 'HBffBz', 0x66: 'z', 0x67: '25x', 0x68: 'B', 0x6b: 'zz',
+    0x64: 'B', 0x65: 'HBffBz', 0x66: 'z', 0x67: 'BBH5fB', 0x68: 'B', 0x6b: 'zz',
     0x6e: 'zz', 0x6f: 'z', 0x73: 'zzH', 0x75: 'zz', 0x80: 'z', 0xf0: 'B',
 }
 

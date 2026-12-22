@@ -35,9 +35,12 @@ def storyboard(project: Project, assets, output: Path, page: int = 1) -> dict:
     previous = pictures[first - 1] if first and selected[0]['at'] > selected[0]['start'] else None
 
     def sample(picture):
+        # 前页只登记事件的时间原点，不解码素材。
+        if picture['start'] < selected[0]['start'] and picture is not previous:
+            return ()
         return _samples(picture)[-1:] if picture is previous else _samples(picture)
 
-    blocks = frames(([previous] if previous else []) + selected, assets, sample=sample)
+    blocks = frames(pictures[:first + len(selected)], assets, sample=sample)
     if previous:
         next(blocks)
     w, h = TILE

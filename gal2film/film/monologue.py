@@ -31,6 +31,10 @@ def skip_monologue(project: Project) -> Project:
             continue
 
         if pending_sounds:
+            for stage in cut.get('intro', ()):
+                stage['sound_count'] += len(pending_sounds)
+            if 'landing' in cut:
+                cut['landing']['sound_count'] += len(pending_sounds)
             cut['sounds'] = pending_sounds + cut.get('sounds', [])
             pending_sounds.clear()
         for key, value in pending_transitions.items():

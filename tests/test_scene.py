@@ -80,3 +80,10 @@ class SceneTests(unittest.TestCase):
     def test_real_pose(self):
         picture = shot([layer('red', -320)], camera=[dict(t=0, x=.25, y=.5, zoom=1)])
         self.assertEqual(pixel(next(frames([picture], self)), 0, 0), RED)
+
+    def test_filter_override(self):
+        picture = shot([layer('red', filter='sepia')], layers={'red': dict(filter='')})
+        self.assertEqual(pixel(self.render(picture), 0, 0), RED)
+        with self.assertRaises(ValueError):
+            camera.validate_scene(dict(camera=[dict(t=0, x=.5, y=.5, zoom=1)],
+                                       layers={'red': dict(filter='blur')}))

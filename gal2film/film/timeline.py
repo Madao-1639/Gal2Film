@@ -2,8 +2,17 @@ import math
 
 from .common import FPS, number
 from .pictures import build_pictures
+from .motion import stage_frames
 from .project import Project
 from .sound import apply_sound
+
+
+def _timing(cut, cps, probe):
+    voice_time = max((probe(file) for file in cut['voices']), default=0)
+    chars = cut['chars'] if 'chars' in cut else len(cut['text'])
+    duration = number(cut.get('duration', max(voice_time, 1.1, chars / cps)), 1 / FPS)
+    return (round(FPS * number(cut['dissolve'])), duration,
+            round(FPS * number(cut['pause'])), voice_time)
 
 
 def schedule(project: Project, probe):
@@ -30,27 +39,60 @@ def build_timeline(project: Project, probe) -> dict:
         return round(value * FPS)
 
     cps = number(project['cps'], 0.1, 100)
-    shots, captions, events = [], [], []
+    shots, captions, events, visuals = [], [], [], []
+    has_stages = False
     frame = 0
     if not project['cuts']:
         raise ValueError('没有选中镜头')
+    origins = {}
+    elapsed = 0
+    for prior in reversed(project.get('preroll', ())):
+        lead, duration, pause, _ = _timing(prior, cps, probe)
+        elapsed += lead + math.ceil(duration * FPS) + pause
+        elapsed += prior.get('extra_frames', 0)
+        origins.update((key, -elapsed + prior.get('offsets', {}).get(key, 0)) for key in prior['starts'])
     for cut in project['cuts']:
-        lead = round(FPS * number(cut['dissolve']))
-        at = frame + lead
-        voice_time = max((probe(file) for file in cut['voices']), default=0)
-        minimum = max(voice_time, 1.1, len(cut['text']) / cps)
-        duration = number(cut.get('duration', minimum), 1 / FPS)
+        lead, duration, pause, voice_time = _timing(cut, cps, probe)
+        cursor = frame
+        sound_index = 0
+
+        def checkpoint(stage, stop_index):
+            nonlocal sound_index
+            if not sound_index <= stop_index <= len(cut['sounds']):
+                raise ValueError(f"行 {cut['row']} 音效边界无效")
+            events.append((cursor, 'music', dict(row=cut['row'], music=stage['music'],
+                                                 music_fade=stage.get('music_fade', 0)), None))
+            for index in range(sound_index, stop_index):
+                events.append((cursor + shift(cut['sounds'][index], 'offset'), 'se', cut, index))
+            sound_index = stop_index
+
+        for stage in cut.get('intro', ()):
+            has_stages = True
+            checkpoint(stage, stage['sound_count'])
+            finish = cursor + stage_frames(stage)
+            if finish > cursor:
+                visuals.append(dict(cut=dict(stage, row=cut['row']), start=cursor,
+                                    at=cursor + round(FPS * stage['dissolve']), off=finish, end=finish))
+            cursor = finish
+        main_start = cursor
+        if 'landing' in cut:
+            has_stages = True
+            checkpoint(cut['landing'], cut['landing']['sound_count'])
+            cursor += lead
+        checkpoint(cut, len(cut['sounds']))
+        hold_frames = round(FPS * number(cut.get('hold', 0)))
+        if hold_frames:
+            has_stages = True
+        at = main_start + lead + hold_frames
         if not directed and duration < voice_time:
             raise ValueError(f"行 {cut['row']} 时长不足，语音需 {voice_time:.3f} 秒")
         off = at + math.ceil(duration * FPS)
-        end = off + round(number(cut['pause']) * FPS)
+        end = off + pause
         shots.append(dict(cut=cut, start=frame, at=at, off=off, end=end))
         if cut['text'].strip():
             delta = shift(cut, 'subtitle_offset')
             captions.append(dict(shots[-1], at=at + delta, off=off + delta))
-        events.append((frame, 'music', cut, None))
-        for index, sound in enumerate(cut['sounds']):
-            events.append((frame + shift(sound, 'offset'), 'se', cut, index))
+        visuals.append(dict(shots[-1], start=main_start, at=main_start + lead))
         if cut['voices']:
             events.append((at + shift(cut, 'voice_offset'), 'voice', cut, voice_time))
         frame = end
@@ -66,7 +108,15 @@ def build_timeline(project: Project, probe) -> dict:
     tracks, diagnostics, voices = _audio(events, frame)
     if directed and 'sound' in project:
         apply_sound(project['sound'], tracks, voices, frame)
-    pictures = build_pictures(shots, project.get('join_camera', False)) if directed else shots
+    if directed:
+        pictures = build_pictures(visuals, project.get('join_camera', False))
+    else:
+        pictures = visuals if has_stages else shots
+    if origins:
+        if pictures is shots:
+            pictures = [dict(shots[0], origins=origins), *shots[1:]]
+        else:
+            pictures[0]['origins'] = origins
     return dict(shots=shots, pictures=pictures, captions=captions, tracks=tracks, diagnostics=diagnostics)
 
 

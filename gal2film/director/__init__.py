@@ -107,6 +107,8 @@ def _shots(items, cut, source, cameras):
                 raise ValueError(f'{path}.slots 未知或重复槽')
             layers = [layer for layer in layers if layer.get('slot') in wanted]
         shot = {'at': at, 'visual_row': row, 'layers': deepcopy(layers), 'black': bool(visual.get('black'))}
+        if 'quake' in visual:
+            shot['quake'] = deepcopy(visual['quake'])
         shot.update(deepcopy(_framing(item, cameras)))
         if 'dissolve' in item:
             if not i:
@@ -217,10 +219,18 @@ def direct(project: Project, recipe: dict) -> Project:
         edited.add(row)
         cut = selected[row]
         shots = _array(edit.pop('shots'), 'shots') if 'shots' in edit else None
+        # 显式重剪画面取代原片前奏；改编声音后，原事件下标不再有效。
+        if shots is not None or {'visual_row', 'sounds', 'music'}.intersection(edit):
+            for key in ('intro', 'landing', 'hold'):
+                cut.pop(key, None)
         _apply(cut, edit)
         if 'visual_row' in edit:
             visual = source[edit['visual_row']]
             cut['layers'] = deepcopy(visual['layers'])
+            if 'quake' in visual:
+                cut['quake'] = deepcopy(visual['quake'])
+            else:
+                cut.pop('quake', None)
             if 'black' in visual:
                 cut['black'] = visual['black']
             else:

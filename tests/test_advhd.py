@@ -1,7 +1,9 @@
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
-from gal2film.engines.advhd import Game, clean, instructions, plan, scenes
+from gal2film.engines.advhd import Archives, Game, clean, instructions, plan, scenes
 
 
 TAIL = b'\xff' + bytes(8)
@@ -112,6 +114,111 @@ class SceneTests(unittest.TestCase):
         note, = shot['notes']
         self.assertIn('立绘 a', note)
 
+    def test_layer_order_and_movie_layer(self):
+        from gal2film.engines.advhd.config import ws2
+        from gal2film.engines.advhd.ws2 import layer_order
+
+        raw_order = ws2.encode(b'\x3f\x04ev\0bg01\0st02\0st10\0\x05' + TAIL)
+        self.assertEqual(layer_order(raw_order), ('ev', 'bg01', 'st02', 'st10'))
+
+        data = b'\x33ev\0cg.png\0\0\0\x33st10\0top.png\0\0\0\x33st02\0mid.png\0\0\0'
+        data += b'\x35bg01\0EFMOVIE_08_04.DAT\0\x01\x01\x01'
+        data += b'\x46bg01\0' + struct.pack('<HB4f', 0, 0, 0, 0, 0, 0)
+        data += b'\x3abg01\0\x01\x00' + dialogue(0)
+        shot, = cuts(data)
+        self.assertEqual([l['slot'] for l in shot['layers']], ['ev', 'bg01', 'st02', 'st10'])
+        self.assertEqual(shot['layers'][1]['file'], 'EFMOVIE_08_04.DAT')
+        self.assertFalse(any('0x35' in n or '0x3a' in n or '未绑定' in n for n in shot['notes']))
+
+    def test_animated_layer_advances_across_frames(self):
+        from PIL import Image
+        from gal2film.render.video import frames
+
+        class FakeAnimatedAssets:
+            def is_animated(self, name):
+                return name.endswith('.dat')
+
+            def video_frame(self, name, index):
+                return Image.new('RGBA', (1280, 720), (index * 20, 0, 0, 255))
+
+            def image(self, name, sel):
+                return Image.new('RGBA', (1280, 720), (0, 0, 0, 0))
+
+        layer = dict(slot='bg01', file='clip.dat', frames=[], x=0, y=0, scale=[1, 1], opacity=1)
+        shots = [
+            dict(start=0, at=0, end=2, cut=dict(row=0, layers=[layer])),
+            dict(start=2, at=2, end=4, cut=dict(row=1, layers=[layer])),
+        ]
+        rendered = [Image.frombytes('RGB', (1280, 720), raw).getpixel((0, 0))[0]
+                    for raw in frames(shots, FakeAnimatedAssets())]
+        self.assertEqual(rendered, [0, 20, 40, 60])
+
+    def test_script_tweens_rotation_filters_and_quake(self):
+        from PIL import Image
+        from gal2film.render.video import compose, frames
+
+        # 0x33 with arg3=4 (sepia) & arg3=6 (add), 0x46 mode=1 (rotation), 0x09/0x45/0x47/0x48 async & sync tweens, 0x67/0x68 quake
+        data = b'\x33bg01\0back.png\0\x01\x04'
+        data += b'\x46bg01\0' + struct.pack('<HB4f', 0, 0, 0.0, 0.0, 0.0, 0.0)
+        data += b'\x46bg01\0' + struct.pack('<HB4f', 1, 0, 0.0, 0.0, 15.0, 0.0)
+        # Async pos move: bg01 from (0, 0) to (100, 0) in 1.0s
+        data += b'\x09' + struct.pack('<BHf', 0, 5, 100.0)
+        data += b'\x09' + struct.pack('<BHf', 0, 6, 0.0)
+        data += b'\x45bg01\0' + struct.pack('<H4f', 0, 1.0, 2.0, 3.0, 4.0)
+        data += b'\x09' + struct.pack('<BHf', 130, 5, 1.0)
+        data += b'\x09' + struct.pack('<BHf', 130, 6, 2.0)
+        data += b'\x47bg01\0ef1\0' + struct.pack('<HBB5fHf', 1, 0, 192, 5.0, 6.0, 0.0, 0.0, 1.0, 0, 0.0)
+        data += b'\x48bg01\0ef1\0' + struct.pack('<HBB', 0, 0, 0) + b'\0'
+        # Sync opacity fade on st01: 0 -> 1 in 0.5s, blend=add
+        data += b'\x33st01\0glow.png\0\x01\x06'
+        data += b'\x46st01\0' + struct.pack('<HB4f', 6, 0, 1.0, 1.0, 1.0, 0.0)
+        data += b'\x09' + struct.pack('<BHf', 0, 5, 1.0)
+        data += b'\x45st01\0' + struct.pack('<H4f', 6, 1.0, 2.0, 3.0, 4.0)
+        data += b'\x09' + struct.pack('<BHf', 130, 5, 4.0)
+        data += b'\x47st01\0ef2\0' + struct.pack('<HBB5fHf', 0, 0, 16, 1.0, 1.0, 1.0, 5.0, 0.5, 0, 0.0)
+        data += b'\x48st01\0ef2\0' + struct.pack('<HBB', 0, 2, 0) + b'\0'
+        data += b'\x67' + struct.pack('<BBH5fB', 4, 2, 65535, 0.25, 40.0, 40.0, 0.0, 0.0, 0)
+        data += dialogue(0)
+        data += b'\x68\x00' + dialogue(1)
+        first, second = cuts(data)
+        bg0, st0 = first['layers']
+        self.assertEqual(bg0['filter'], 'sepia')
+        self.assertEqual(bg0['rotation'], 15.0)
+        self.assertEqual(bg0['animations'][0]['to'], [100.0, 0.0])
+        self.assertEqual(st0['blend'], 'add')
+        self.assertEqual(st0['opacity'], 1.0)
+        self.assertEqual(st0['animations'][0]['from'], 0.0)
+        self.assertEqual(st0['animations'][0]['to'], 1.0)
+        self.assertIn('quake', first)
+        self.assertNotIn('quake', second)
+        # Second cut keeps async anim on bg01, drops sync anim on st01 while keeping opacity=1.0
+        self.assertEqual(second['layers'][0]['animations'][0]['id'], bg0['animations'][0]['id'])
+        self.assertNotIn('animations', second['layers'][1])
+        self.assertEqual(second['layers'][1]['opacity'], 1.0)
+
+        # Verify rendering produces valid sepia + additive blend + tween progression
+        class FakeAssets:
+            def image(self, name, sel):
+                color = (100, 120, 140, 255) if name == 'back.png' else (80, 80, 80, 255)
+                return Image.new('RGBA', (1280, 720), color)
+
+        out = compose(second['layers'], FakeAssets().image)
+        self.assertEqual(out.size, (1280, 720))
+        px = out.getpixel((640, 360))
+        self.assertGreater(px[0], px[2])  # sepia + add keeps warm red > blue
+
+        # Verify sync opacity anim advances from dark to bright across frames
+        shots = [dict(start=0, at=0, end=13, cut=first)]
+        pix_seq = [Image.frombytes('RGB', (1280, 720), raw).getpixel((640, 360))[0]
+                   for raw in frames(shots, FakeAssets())]
+        self.assertLess(pix_seq[0], pix_seq[-1])
+
+        # Verify center-anchored scaling centers a 0.5x layer instead of pinning top-left
+        centered = dict(file='back.png', frames=[], x=0, y=0, scale=[0.5, 0.5], opacity=1, anchor='center')
+        img = compose([centered], FakeAssets().image)
+        self.assertEqual(img.getpixel((0, 0)), (0, 0, 0))
+        self.assertEqual(img.getpixel((640, 360)), (100, 120, 140))
+
 
 class TranslationTests(unittest.TestCase):
     def test_existing_lng_errors_never_fall_back(self):
@@ -131,3 +238,31 @@ class TranslationTests(unittest.TestCase):
         files.update({'sample.lng': good, 'sample.ws2': ws2.encode(dialogue(1) + TAIL)})
         with self.assertRaisesRegex(ValueError, '对白槽'):
             game.plan('SAMPLE', 'zh-CN', 0, None)
+
+
+class ArchivesTests(unittest.TestCase):
+    @staticmethod
+    def _write_arc(path, entries):
+        table = bytearray()
+        payload = bytearray()
+        for name, data in entries:
+            table += struct.pack('<II', len(data), len(payload))
+            table += name.encode('utf-16le') + b'\0\0'
+            payload += data
+        path.write_bytes(struct.pack('<II', len(entries), len(table)) + table + payload)
+
+    def test_duplicate_member_allowed_only_when_identical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_arc(root / 'Rio.arc', [])
+            self._write_arc(root / 'CHIP6.arc', [('dup.png', b'same-bytes')])
+            self._write_arc(root / 'PCHIP.arc', [('dup.png', b'same-bytes')])
+            self.assertEqual(Archives(root).read('dup.png'), b'same-bytes')
+
+            self._write_arc(root / 'PCHIP.arc', [('dup.png', b'diff-bytes')])
+            with self.assertRaisesRegex(ValueError, '同名资源 dup.png'):
+                Archives(root)
+
+            self._write_arc(root / 'PCHIP.arc', [('dup.png', b'short')])
+            with self.assertRaisesRegex(ValueError, '同名资源 dup.png'):
+                Archives(root)

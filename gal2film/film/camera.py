@@ -80,8 +80,16 @@ def validate_scene(scene):
                 raise ValueError(f'scene 槽 {slot}.{name} 必须在 {low} 至 {high} 之间')
 
     for slot, fields in layers.items():
-        check(slot, fields, {'x': (-16384, 16384), 'y': (-16384, 16384),
-                             'scale': (.01, 16), 'parallax': (0, 3)})
+        if not isinstance(slot, str) or not slot.strip():
+            raise ValueError('scene 需要非空槽名')
+        if not isinstance(fields, dict):
+            raise ValueError(f'scene 槽 {slot} 的参数无效')
+        rest = dict(fields)
+        if 'filter' in rest:
+            if rest.pop('filter') not in ('', 'sepia'):
+                raise ValueError(f'scene 槽 {slot}.filter 无效')
+        check(slot, rest, {'x': (-16384, 16384), 'y': (-16384, 16384),
+                           'scale': (.01, 16), 'parallax': (0, 3)})
     if 'focus' in scene:
         if not isinstance(scene['focus'], dict):
             raise ValueError('scene.focus 必须是对象')

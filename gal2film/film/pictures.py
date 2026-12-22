@@ -88,6 +88,11 @@ def _split(shot):
             raise ValueError(f'shots[{i}] 溶接超过段长')
         visual = dict(row=cut['row'], visual_row=part['visual_row'],
                       layers=part['layers'], black=part['black'])
+        # 旧分镜未保存震动，仅同一画面源行可继承。
+        if 'quake' in part:
+            visual['quake'] = part['quake'].copy()
+        elif part['visual_row'] == cut.get('visual_row', cut['row']) and 'quake' in cut:
+            visual['quake'] = cut['quake'].copy()
         if 'zoom' in cut:
             visual['zoom'] = cut['zoom']
         local = _framing(part) or framing

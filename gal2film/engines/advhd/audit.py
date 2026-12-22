@@ -30,6 +30,9 @@ def audit(assets: Archives) -> dict:
         missing = set()
         for cut in cuts:
             files = [cut['music'], *cut['voices']]
+            for stage in cut.get('intro', ()):
+                files.append(stage['music'])
+                files.extend(layer['file'] for layer in stage['layers'])
             files.extend(layer['file'] for layer in cut['layers'])
             files.extend(sound.get('file', '') for sound in cut['sounds'])
             missing.update(file.lower() for file in files if file and file.lower() not in assets.index)
