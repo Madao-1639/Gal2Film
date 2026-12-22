@@ -2,10 +2,11 @@
 
 ## 目标与边界
 
-- 目标是从用户指定素材离线剪辑短片，不录制游戏窗口。首个适配目标是 AdvHD 的 IMHHW Steam 主篇；其他版本须有各自的输入校验及测试语料。
+- 目标是从用户指定素材离线剪辑短片，不录制游戏窗口。AdvHD 适配器以 IMHHW Steam 主篇为测试样本；其他版本须有各自的输入校验及测试语料。
 - 在 `gal2film/engines/` 下实现适配包，导出 `PROFILE` 和 `open_game`，在 `engines/__init__.py` 的 `ENGINES` 静态注册唯一配置值与模块路径。按 `GameSession` 提供脚本列表、审计、规划和符合 `AssetSource` 的素材读取与解码接口。
 - 适配器将指令和槽语义转换为 `film/project.py` 的共用 `Project`。`film` 负责剪辑排程与字幕，`render` 负责合成、混音和编码，均不得依赖具体引擎。验收可选全局参数 `--engine advhd`、`render` 按 `profile` 自动路由及配置冲突拒绝。
 - 使用 `GalRev` 环境。游戏目录、GalRev 源码和对照画廊只读，禁止安装未获批准的依赖。本机取值见 `AGENTS.local.md`，产物放 `out/`，测试中间文件使用临时目录。素材、台词、导出镜头表和视频均不入库。
+- 更新项目文档前先读 [文档索引](docs/README.md)，遵守[文档约定](docs/README.md#文档约定)，按职责修改现有章节。根 `README.md` 只作项目介绍和导航；新建文档须符合索引中的准入条件。
 
 ## 分工与执行顺序
 

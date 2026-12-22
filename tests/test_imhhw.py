@@ -3,10 +3,34 @@ import unittest
 from PIL import ImageChops
 
 from gal2film import render
+from gal2film.director import direct
 from gal2film.engines import advhd
+from gal2film.film import build_timeline
 
 
 class ImhhwIntegrationTests(unittest.TestCase):
+    @unittest.skipUnless((advhd.DEFAULT_GAME / 'Rio.arc').is_file(), '缺少本机 IMHHW Steam 归档')
+    def test_se_play_replace_and_same_frame_stop(self):
+        game = advhd.open_game(None)
+        source = game.plan('CO1_001', 'zh-CN', 48, 49)
+        timeline = build_timeline(source, {}.__getitem__)
+        se = [t for t in timeline['tracks'] if t['kind'] == 'se']
+        self.assertEqual([t['file'] for t in se], ['TRSE_052.OGG', 'T_OTSE_002.OGG'])
+        self.assertEqual(se[0]['stop'], se[1]['start'])
+        self.assertEqual(timeline, build_timeline(direct(source, {'version': 1}), {}.__getitem__))
+
+        source = game.plan('CO1_001', 'zh-CN', 130, 130)
+        events = source['cuts'][0]['sounds']
+        self.assertEqual(events, [dict(slot='se01', file='SE43A.OGG'), dict(slot='se01', stop=0)])
+        timeline = build_timeline(source, {}.__getitem__)
+        self.assertEqual(timeline['diagnostics'], [dict(code='se_zero_length', row=130, event=0,
+                                                       frame=0, **events[0])])
+        recipe = dict(version=1, edits=[dict(row=130, sounds=[events[0], dict(events[1], offset=.5)])])
+        edited = build_timeline(direct(source, recipe), {}.__getitem__)
+        self.assertEqual(edited['diagnostics'], [])
+        effect, = [t for t in edited['tracks'] if t['kind'] == 'se']
+        self.assertEqual((effect['file'], effect['start'], effect['stop']), ('SE43A.OGG', 0, 12))
+
     @unittest.skipUnless((advhd.DEFAULT_GAME / 'Rio.arc').is_file(), '缺少本机 IMHHW Steam 归档')
     def test_co1_001_static_frames(self):
         archives = advhd.Archives(advhd.DEFAULT_GAME)

@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "rules": [
+    {"match": "dialogue", "set": {"pause": 0.25}},
+    {"match": "monologue", "set": {"pause": 0.5}},
+    {"match": "voiced", "set": {"pause": 0.25, "subtitle_offset": 0.125}}
+  ]
+}

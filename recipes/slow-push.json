@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "join_camera": true,
+  "cameras": {
+    "push": [
+      {"t": 0, "x": 0.5, "y": 0.5, "zoom": 1, "ease": "smooth"},
+      {"t": 0.9, "x": 0.5, "y": 0.47, "zoom": 1.08},
+      {"t": 1, "x": 0.5, "y": 0.47, "zoom": 1.08}
+    ]
+  },
+  "rules": [
+    {"match": "all", "set": {"camera": "push"}}
+  ]
+}

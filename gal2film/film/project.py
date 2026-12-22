@@ -1,5 +1,5 @@
 """各引擎与剪辑层共用的镜头表 JSON 契约。"""
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 
 class Gain(TypedDict):
@@ -9,6 +9,7 @@ class Gain(TypedDict):
 
 
 class Sound(TypedDict):
+    offset: NotRequired[float]
     slot: str
     file: NotRequired[str]
     stop: NotRequired[float]
@@ -25,7 +26,29 @@ class Layer(TypedDict):
     position_source: NotRequired[str]
 
 
+class CameraKeyframe(TypedDict):
+    t: float
+    x: float
+    y: float
+    zoom: float
+    ease: NotRequired[Literal['linear', 'smooth', 'in', 'out']]
+
+
+class PictureShot(TypedDict):
+    at: float
+    visual_row: int
+    layers: list[Layer]
+    black: bool
+    camera: NotRequired[list[CameraKeyframe]]
+    dissolve: NotRequired[float]
+
+
 class Cut(TypedDict):
+    camera: NotRequired[list[CameraKeyframe]]
+    shots: NotRequired[list[PictureShot]]
+    voice_offset: NotRequired[float]
+    subtitle_offset: NotRequired[float]
+    visual_row: NotRequired[int]
     row: int
     text: str
     voices: list[str]
@@ -45,6 +68,8 @@ class Cut(TypedDict):
 
 
 class Project(TypedDict):
+    director_version: NotRequired[Literal[1]]
+    join_camera: NotRequired[bool]
     profile: str
     script: str
     lang: str

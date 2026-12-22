@@ -6,17 +6,33 @@ import struct
 import subprocess
 import sys
 
+from .director import direct
 from .engines import DEFAULT_ENGINE, ENGINES, engine_for_profile, open_game
 from .film import skip_monologue
-from .render import render
+from .render import analyze, render, storyboard
 
 
 def inspect_cut(cut):
     result = {k: cut.get(k) for k in ('row', 'speaker', 'text', 'voices', 'music')}
+    result['sounds'] = cut.get('sounds', [])
     result['notes'] = cut.get('notes', [])
     fields = ('file', 'slot', 'x', 'y', 'position_source')
     result['layers'] = [{k: layer.get(k) for k in fields} for layer in cut.get('layers') or []]
     return result
+
+
+def direct_json(source, recipe, output):
+    if output.suffix.lower() != '.json':
+        raise ValueError('镜头表输出必须是 .json 文件')
+    for path in (source, recipe):
+        if output.resolve() == path.resolve() or (output.exists() and output.samefile(path)):
+            raise ValueError('输出不能覆盖输入镜头表或配方')
+    data = direct(json.loads(source.read_text(encoding='utf-8-sig')),
+                  json.loads(recipe.read_text(encoding='utf-8-sig')))
+    payload = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(payload, encoding='utf-8')
+    return dict(output=str(output), cuts=len(data['cuts']))
 
 
 def main():
@@ -35,6 +51,16 @@ def main():
         sub.add_argument('--end', type=int, help='含末行，默认至脚本末尾')
         if name == 'plan':
             sub.add_argument('-o', '--output', type=Path, required=True)
+    sub = subs.add_parser('direct', help='按配方生成导演镜头表（无需游戏）')
+    sub.add_argument('source', type=Path)
+    sub.add_argument('--recipe', type=Path, required=True)
+    sub.add_argument('-o', '--output', type=Path, required=True)
+    sub = subs.add_parser('analyze', help='预览排程并校验字幕，不编码')
+    sub.add_argument('project', type=Path)
+    sub = subs.add_parser('storyboard', help='抽取每个分镜的首、中、末帧，生成 PNG 联系表')
+    sub.add_argument('project', type=Path)
+    sub.add_argument('--page', type=int, default=1, help='从 1 开始，每页 10 个分镜')
+    sub.add_argument('-o', '--output', type=Path, required=True)
     sub = subs.add_parser('render', help='将镜头表渲染为 MP4（默认附同名 SRT）')
     sub.add_argument('project', type=Path)
     sub.add_argument('-o', '--output', type=Path, required=True)
@@ -49,9 +75,14 @@ def main():
         subs.choices[name].add_argument('--skip-monologue', action='store_true', help=help_text)
     args = parser.parse_args()
     try:
-        if args.action == 'render':
+        if args.action == 'direct':
+            print(json.dumps(direct_json(args.source, args.recipe, args.output), ensure_ascii=False))
+            return
+        if args.action in ('analyze', 'storyboard', 'render'):
             data = json.loads(args.project.read_text(encoding='utf-8-sig'))
             engine = engine_for_profile(data.get('profile') if isinstance(data, dict) else None)
+            if args.action == 'render' and args.skip_monologue and 'director_version' in data:
+                raise ValueError('导演镜头表不能使用 --skip-monologue')
             if args.engine and args.engine != engine:
                 raise ValueError(f'指定引擎 {args.engine} 与镜头表 profile 不匹配，应使用 {engine}')
         else:
@@ -65,6 +96,10 @@ def main():
             result = session.list_scripts()
         elif args.action == 'audit':
             result = session.audit()
+        elif args.action == 'analyze':
+            result = analyze(data, session.assets)
+        elif args.action == 'storyboard':
+            result = storyboard(data, session.assets, args.output, args.page)
         elif args.action == 'render':
             if args.skip_monologue:
                 data = skip_monologue(data)

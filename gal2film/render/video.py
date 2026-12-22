@@ -3,6 +3,7 @@ from functools import lru_cache
 from PIL import Image
 
 from ..film import SIZE, number
+from ..film.camera import camera_box, validate_camera
 
 
 def compose(layers, image):
@@ -26,7 +27,7 @@ def compose(layers, image):
     return canvas.convert('RGB')
 
 
-def frames(shots, assets):
+def frames(shots, assets, *, sample=None):
     image = lru_cache(maxsize=6)(assets.image)
     previous = Image.new('RGB', SIZE, 'black')
     for shot in shots:
@@ -36,15 +37,29 @@ def frames(shots, assets):
         still = compose(cut['layers'], image)
         lead = shot['at'] - shot['start']
         count = shot['end'] - shot['start']
-        z0, z1 = (number(z, 1, 3) for z in cut.get('zoom', [1, 1]))
-        fixed = still.tobytes() if z0 == z1 == 1 else None
-        for i in range(count):
-            current = still
+        camera = shot.get('camera')
+        if camera is not None:
+            validate_camera(camera)
+            origin = shot.get('camera_start', shot['start'])
+            span = max(1, shot.get('camera_end', shot['end']) - origin - 1)
+            static = len(camera) == 1
+        else:
+            z0, z1 = (number(z, 1, 3) for z in cut.get('zoom', [1, 1]))
+            static = z0 == z1
+        fixed = None
+        indices = range(count) if sample is None else sample(shot)
+        for i in indices:
             if fixed is None:
-                zoom = z0 + (z1 - z0) * i / max(1, count - 1)
-                x, y = (dim * (1 - 1 / zoom) / 2 for dim in SIZE)
-                current = still.transform(SIZE, Image.Transform.EXTENT,
-                                          (x, y, SIZE[0] - x, SIZE[1] - y), Image.Resampling.BILINEAR)
+                if camera is not None:
+                    box = camera_box(camera, (shot['start'] + i - origin) / span)
+                else:
+                    zoom = z0 + (z1 - z0) * i / max(1, count - 1)
+                    x, y = (dim * (1 - 1 / zoom) / 2 for dim in SIZE)
+                    box = (x, y, SIZE[0] - x, SIZE[1] - y)
+                current = still if box == (0, 0, *SIZE) else still.transform(
+                    SIZE, Image.Transform.EXTENT, box, Image.Resampling.BILINEAR)
+                if static:
+                    fixed = current.tobytes()
             if i < lead:
                 yield Image.blend(previous, current, (i + 1) / lead).tobytes()
             else:

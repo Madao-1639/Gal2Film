@@ -6,8 +6,9 @@ import shutil
 import subprocess
 import tempfile
 
-from ..film import FPS, SIZE, schedule, subtitles
+from ..film import FPS, SIZE
 from .mix import audio, audio_files
+from .prepare import prepare
 from .video import frames
 
 if TYPE_CHECKING:
@@ -34,9 +35,9 @@ def render(project: "Project", assets: "AssetSource", output: Path, burn: bool =
             return path
         work = Path(temp).resolve()
         extract, probe = audio_files(work, assets)
-        shots, tracks = schedule(project, probe)
-        seconds = shots[-1]['end'] / FPS
-        srt, ass = subtitles(shots)
+        timeline, (srt, ass) = prepare(project, probe)
+        pictures, tracks = timeline['pictures'], timeline['tracks']
+        seconds = pictures[-1]['end'] / FPS
         if not burn:
             srt_stage = stage('.srt')
             srt_stage.write_text(srt, encoding='utf-8')
@@ -53,7 +54,7 @@ def render(project: "Project", assets: "AssetSource", output: Path, burn: bool =
                 '-b:a', '192k', '-movflags', '+faststart', str(mp4_stage)]
         with subprocess.Popen(cmd, cwd=work, stdin=subprocess.PIPE) as proc:
             try:
-                for block in frames(shots, assets):
+                for block in frames(pictures, assets):
                     proc.stdin.write(block)
                 proc.stdin.close()
                 if proc.wait():
@@ -64,5 +65,8 @@ def render(project: "Project", assets: "AssetSource", output: Path, burn: bool =
         mp4_stage.replace(output)
         if not burn:
             srt_stage.replace(sidecar)
-        return dict(output=str(output), seconds=round(seconds, 3), frames=shots[-1]['end'],
-                    tracks=len(tracks), notes=sum(len(c.get('notes', [])) for c in project['cuts']))
+        result = dict(output=str(output), seconds=round(seconds, 3), frames=pictures[-1]['end'],
+                      tracks=len(tracks), notes=sum(len(c.get('notes', [])) for c in project['cuts']))
+        if timeline['diagnostics']:
+            result['diagnostics'] = timeline['diagnostics']
+        return result
