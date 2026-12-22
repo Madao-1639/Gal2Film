@@ -8,13 +8,19 @@
 
 | 引擎 | `--engine` 标识 | 输入 | 额外依赖 |
 | --- | --- | --- | --- |
-| AdvHD | `advhd` | 根目录的 `Rio.arc` 及配套 `*.arc`，可选 `zh-CN/Rio.arc` | 需可导入 `galrev.advhd`，可用 `GALREV_ROOT` 指向包含 `galrev/` 的源码目录。 |
+| AdvHD | `advhd` | 根目录的 `Rio.arc` 及配套 `*.arc`，可选 `zh-CN/Rio.arc` | [GalRev](https://github.com/Madao-1639/GalRev) 的 `galrev.advhd` 模块，见[依赖与适用范围](#依赖与适用范围)。 |
 
 引擎标识只选择解析器，不保证同引擎的所有发行版都兼容。游戏目录由用户提供，脚本、语言包和素材须来自同一发行版。审计能检查素材引用，不能证明素材可解码。
 
 ## 适配器说明
 
 ### AdvHD
+
+#### 依赖与适用范围
+
+下载或克隆 [GalRev 源码](https://github.com/Madao-1639/GalRev/tree/09c2cd77650ea5ad8bf42d9fa7072f66516b533c)，将环境变量 `GALREV_ROOT` 指向解压或克隆后的仓库根目录，该目录下应有 `galrev/advhd/`。如果 Python 已能直接导入 `galrev.advhd`，可省略此设置。
+
+当前配置 `advhd.imhhw-steam` 以《If My Heart Had Wings》Steam 主篇为验证样本，支持单个脚本内路径确定的线性片段。其他作品或发行版可能使用不同的指令布局、语言包或图层规则。
 
 #### 输入与文本来源
 

@@ -8,6 +8,7 @@
 
 - Python 3.11+，第三方依赖见 [requirements.txt](../requirements.txt)。
 - `ffmpeg` 和 `ffprobe` 需在 `PATH` 中。视频编码需要 `libx264`，烧录字幕另需 `libass`，音量包络与对白压低配乐需要 `amultiply` 滤镜。
+- 按[引擎兼容表](engines.md#兼容表)确认发行版和额外依赖。游戏素材需自行提供，仓库不包含游戏数据。
 
 在项目根目录执行示例，将 `<游戏目录>` 和 `<引擎>` 替换为实际路径和[兼容表](engines.md#兼容表)中的引擎标识。全局参数 `--game`、`--engine` 放在子命令之前。
 
