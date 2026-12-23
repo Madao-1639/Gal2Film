@@ -239,6 +239,61 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '对白槽'):
             game.plan('SAMPLE', 'zh-CN', 0, None)
 
+    def test_lng_xor_key_is_inferred_per_game(self):
+        from types import SimpleNamespace
+        from gal2film.engines.advhd.config import lng, ws2
+
+        good = lng.encode_lng(['中文'], 0xCE)
+        files = {'sample.ws2': ws2.encode(dialogue(0) + TAIL), 'sample.lng': good}
+        project = Game(SimpleNamespace(index=files, read=lambda name: files[name.lower()])).plan('SAMPLE', 'zh-CN', 0, None)
+        self.assertEqual(project['cuts'][0]['text'], '中文')
+
+
+class ReadSkipGateTests(unittest.TestCase):
+    @staticmethod
+    def _gate_stream(var_id=777):
+        skip = b'\x1cGetMsgSkip\0\0' + struct.pack('<HB', var_id, 1)
+
+        def stop(fade):
+            return b'\x1f' + b'bgm\0' + struct.pack('<f', fade)
+        cond_at = len(skip)
+        jump_at = cond_at + 16 + 9
+        alt_at = jump_at + 5
+        tail_at = alt_at + 9
+        cond = b'\x01' + struct.pack('<BHfII', 2, var_id, 1.0, alt_at, tail_at)
+        jump = b'\x02' + struct.pack('<I', tail_at)
+        return skip + cond + stop(0.0) + jump + stop(0.5) + dialogue(0) + TAIL
+
+    def test_read_skip_gate_uses_non_skip_path(self):
+        from gal2film.engines.advhd.config import ws2
+        from gal2film.engines.advhd.ws2 import decode_script
+
+        cut, = scenes(decode_script(ws2.encode(self._gate_stream())))
+        self.assertEqual(cut['music_fade'], 0.5)
+
+    def test_condition_without_getmsgskip_still_branches(self):
+        from gal2film.engines.advhd.config import ws2
+        from gal2film.engines.advhd.ws2 import decode_script
+
+        skip = b'\x1cGetMsgSkip\0\0' + struct.pack('<HB', 777, 1)
+        with self.assertRaisesRegex(ValueError, '遇到分支'):
+            list(decode_script(ws2.encode(self._gate_stream()[len(skip):])))
+
+    def test_gate_requires_matching_getmsgskip_variable(self):
+        from gal2film.engines.advhd.config import ws2
+        from gal2film.engines.advhd.ws2 import decode_script
+
+        stream = bytearray(self._gate_stream())
+        stream[len(b'\x1cGetMsgSkip\0\0') + 5:len(b'\x1cGetMsgSkip\0\0') + 7] = struct.pack('<H', 778)
+        with self.assertRaisesRegex(ValueError, '遇到分支'):
+            list(decode_script(ws2.encode(bytes(stream))))
+
+    def test_opcode_before_file_end_does_not_swallow_tail(self):
+        for opcode in (0x05, 0x13):
+            with self.subTest(opcode=opcode):
+                items = list(instructions(bytes([opcode]) + b'\xff' + bytes(8)))
+                self.assertEqual([(op, args) for _, op, args in items], [(opcode, [])])
+
 
 class ArchivesTests(unittest.TestCase):
     @staticmethod
@@ -266,3 +321,14 @@ class ArchivesTests(unittest.TestCase):
             self._write_arc(root / 'PCHIP.arc', [('dup.png', b'short')])
             with self.assertRaisesRegex(ValueError, '同名资源 dup.png'):
                 Archives(root)
+
+    def test_patch_slot_archives_are_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_arc(root / 'Rio.arc', [('art.png', b'base')])
+            self._write_arc(root / 'Chip2.arc', [('art.png', b'base')])
+            self._write_arc(root / 'patch.arc', [('art.png', b'plugin'), ('extra.png', b'plugin')])
+            self._write_arc(root / 'patch2.arc', [('art.png', b'plugin2')])
+            archives = Archives(root)
+            self.assertEqual(archives.read('art.png'), b'base')
+            self.assertNotIn('extra.png', archives.index)

@@ -1,6 +1,7 @@
 from functools import lru_cache
 import io
 import json
+import re
 import subprocess
 
 from PIL import Image
@@ -60,8 +61,10 @@ class Archives:
         self.index = {}
         self.movies = {}
         if not (game / 'Rio.arc').is_file():
-            raise ValueError('请用 --game 指定含 Rio.arc 的 IMHHW Steam 游戏目录')
-        for path in sorted(game.glob('*.arc')) + [game / 'zh-CN/Rio.arc']:
+            raise ValueError('请用 --game 指定含 Rio.arc 的 AdvHD Steam 游戏目录')
+
+        layers = sorted(game.glob('*.arc')) + [game / 'zh-CN/Rio.arc']
+        for path in layers:
             if not path.is_file():
                 continue
             base, table = arcstream.read_index(path)
