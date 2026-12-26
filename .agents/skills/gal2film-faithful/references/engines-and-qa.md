@@ -7,8 +7,9 @@ Check the registered engines in `gal2film/engines/__init__.py` (`ENGINES` dict) 
 | Engine ID | Typical Directory Fingerprints | Required Inputs | Extra Dependencies |
 | --- | --- | --- | --- |
 | `advhd` | `AdvHD.exe` (or similar WillPlus/AdvHD executable), `Rio.arc`, `Chip*.arc`, `BGM.arc`, `Voice.arc`, optional `zh-CN/Rio.arc`, optional root `*.dat` movies | Single-edition `*.arc` set + optional `zh-CN/Rio.arc` | `galrev.advhd` (`GALREV_ROOT` env var if not installed in Python) |
+| `krkr` | `*.xp3` archives, `plugin/` containing `psbfile.dll` / `KAGParserEx.dll` / `PackinOne.dll` / `layerExDraw.dll` | Single-edition root `*.xp3` set (official archive priority; no third-party patch hook parsing) | `galrev.krkr` (`GALREV_ROOT`); Hxv4 encrypted archives also require `GAL2FILM_KRKR_HXV4_PROFILE` or `<game>/hxv4_profile.json` |
 
-If a game directory contains none of the registered engine fingerprints (e.g., `.xp3` Kirikiri, `.pfs` Artemis, `.rpa` Ren'Py, `.cpk`/`.pak` other engines), **stop and report** that no adapter is registered yet.
+If a game directory contains none of the registered engine fingerprints (e.g., `.cpz`/`cmvs32.exe` CMVS, `.pfs` Artemis, `.rpa` Ren'Py, `.cpk`/`.pak` other engines), **stop and report** that no adapter is registered yet. Also note that `krkr` currently targets krkrz + M2 MDF (`.scn` PSB) games; classic KAG `.ks` or Cx/Cxdec V2 builds without a matching adapter/profile should be reported clearly before attempting to run `plan`.
 
 ## 2. Edition & Archive Integrity Checks
 

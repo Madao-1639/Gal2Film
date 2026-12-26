@@ -21,7 +21,10 @@ class GameSession(Protocol):
     def plan(self, script: str, lang: str, start: int, end: int | None) -> "Project": ...
 
 
-ENGINES = {'advhd': ('advhd.imhhw-steam', 'gal2film.engines.advhd')}
+ENGINES = {
+    'advhd': ('advhd.imhhw-steam', 'gal2film.engines.advhd'),
+    'krkr': ('krkr.mashiro-fhd-steam', 'gal2film.engines.krkr'),
+}
 DEFAULT_ENGINE = 'advhd'
 
 
