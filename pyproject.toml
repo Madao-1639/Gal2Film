@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gal2film"
+version = "0.1.0"
+description = "Offline video composer and director's cut renderer for visual novels"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "Pillow",
+]
+
+[project.scripts]
+gal2film = "gal2film.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gal2film*"]
